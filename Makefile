@@ -7,7 +7,7 @@ SECP_LIB := $(SECP_BLD)/lib/libsecp256k1.a
 # Build for this machine's native arch (an Intel/Rosetta cmake would otherwise target x86_64)
 ARCH     := $(shell uname -m)
 
-CPPFLAGS += -I$(SECP_SRC)/include
+CPPFLAGS += -I$(SECP_SRC)/include -I$(SECP_SRC)/examples
 SRCS     := blockchain.c sha256.c
 TARGET   := blockchain
 
