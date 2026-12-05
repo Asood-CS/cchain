@@ -97,14 +97,27 @@ CChain implements the main data structures behind Bitcoin's ledger directly in C
 ### Prerequisites
 
 - A C11-compatible compiler (`gcc` or `clang`)
+- `make` and [CMake](https://cmake.org/) 3.22+ (used to build `libsecp256k1`)
 
 ### Build
 
+[libsecp256k1](https://github.com/bitcoin-core/secp256k1) is included as a git submodule, so clone with `--recurse-submodules`:
+
 ```bash
-git clone https://github.com/Asood-CS/cchain.git
+git clone --recurse-submodules https://github.com/Asood-CS/cchain.git
 cd cchain
-cc -std=c11 -Wall -Wextra -O2 blockchain.c sha256.c -o blockchain
+make            # debug build with AddressSanitizer + UBSan
+make release    # optimised build, no sanitizers
 ```
+
+The first `make` builds `libsecp256k1` as a static library in `build/secp256k1/`. Later builds reuse it. If you have already cloned without the submodule, run `git submodule update --init` (`make` also runs this automatically if the submodule is missing).
+
+| Target | Effect |
+|---|---|
+| `make` | Builds `./blockchain` with `-g -fsanitize=address,undefined` |
+| `make release` | Clean `-O2` build |
+| `make clean` | Removes the binary |
+| `make distclean` | Also removes the `libsecp256k1` build |
 
 ### Run
 
@@ -166,6 +179,9 @@ The UTXO set shows how change is handled. Alice's 100-coin coinbase output is sp
 ├── sha256.h           # SHA-256 public interface
 ├── sha256.pro         # Qt Creator project file shipped with the SHA-256 library
 ├── sha256_c_cpp.zip   # Original SHA-256 library archive
+├── external/
+│   └── secp256k1/     # bitcoin-core/secp256k1 (git submodule)
+├── Makefile           # Builds libsecp256k1 and the blockchain binary
 └── README.md
 ```
 
@@ -208,11 +224,13 @@ CChain is a learning project and not production software. Current limitations in
 - [ ] Block header containing the Merkle root, timestamp and nonce
 - [ ] Full chain validation (hash links, PoW and UTXO replay)
 - [ ] Dynamic buffers and full memory cleanup
-- [ ] Makefile and automated tests
+- [x] Makefile build (including libsecp256k1)
+- [ ] Automated tests
 
 ---
 
 ## Acknowledgements
 
 - **SHA-256:** `sha256.c` and `sha256.h` come from the open-source [983/SHA-256](https://github.com/983/SHA-256) library, released under [The Unlicense](https://unlicense.org/). All other code in this repository is original.
+- **secp256k1:** elliptic-curve operations will be provided by [bitcoin-core/secp256k1](https://github.com/bitcoin-core/secp256k1) (MIT License), the library used by Bitcoin Core. It is vendored as a git submodule under `external/secp256k1`.
 - The design follows the [Bitcoin whitepaper](https://bitcoin.org/bitcoin.pdf) by Satoshi Nakamoto.
