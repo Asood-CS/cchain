@@ -3,6 +3,7 @@ blockchain
 *.o
 *.out
 *.dSYM/
+/build/
 
 # macOS
 .DS_Store
