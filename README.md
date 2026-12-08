@@ -11,11 +11,11 @@ CChain implements the main pieces of Bitcoin's ledger directly in C: UTXO-based 
 ## Architecture
 
 <p align="center">
-  <img src="assets/chain.png" alt="Two hash-linked blocks: each block's hash becomes the next block's prevHash" width="100%">
+  <img src="assets/chain.png" alt="Two hash-linked blocks: each block's hash becomes the next block's prevHash" width="50%">
 </p>
 
 <p align="center">
-  <img src="assets/utxo.png" alt="A 100-coin UTXO spent into 33 coins for Bob and 67 coins of change for Alice" width="100%">
+  <img src="assets/utxo.png" alt="A 100-coin UTXO spent into 33 coins for Bob and 67 coins of change for Alice" width="50%">
 </p>
 
 - **Wallets** hold a secp256k1 key pair. Outputs are locked to the owner's 33-byte compressed public key.
