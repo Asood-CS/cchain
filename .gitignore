@@ -10,3 +10,6 @@ blockchain
 
 # Local-only files
 Screenshot*.png
+
+# Editor settings
+.vscode/

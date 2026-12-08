@@ -8,7 +8,7 @@ SECP_LIB := $(SECP_BLD)/lib/libsecp256k1.a
 ARCH     := $(shell uname -m)
 
 CPPFLAGS += -I$(SECP_SRC)/include -I$(SECP_SRC)/examples
-SRCS     := blockchain.c sha256.c
+SRCS     := main.c wallet.c hash.c transaction.c utxo.c merkle.c block.c sha256.c
 TARGET   := blockchain
 
 .PHONY: all release secp256k1 clean distclean
@@ -20,7 +20,7 @@ release: CFLAGS  = -Wall -Wextra -O2
 release: LDFLAGS =
 release: clean $(TARGET)
 
-$(TARGET): $(SRCS) structures.h sha256.h $(SECP_LIB)
+$(TARGET): $(SRCS) $(wildcard *.h) $(SECP_LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SRCS) $(SECP_LIB) $(LDFLAGS) -o $@
 
 secp256k1: $(SECP_LIB)

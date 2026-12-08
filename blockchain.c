@@ -4,8 +4,34 @@
 #include <stdbool.h>
 #include "structures.h"
 #include "sha256.h"
+#include <secp256k1.h>
+#include "examples_util.h"
 #define BLOCK_SIZE 4
 #define NUMBLOCKS 1
+#define DIFFICULTY 2
+
+struct Wallet* createWallet()
+{
+    struct Wallet *wallet = (struct Wallet*)malloc(sizeof(struct Wallet));
+    wallet->ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
+    if (!fill_random(wallet->randomize, sizeof(wallet->randomize))) {
+        printf("Failed to generate randomness\n");
+        return NULL;
+    }
+    if (!fill_random(wallet->seckey, sizeof(wallet->seckey))) {
+        printf("Failed to generate randomness\n");
+        return NULL;
+    }
+    if (!secp256k1_ec_seckey_verify(wallet->ctx, wallet->seckey)) {
+        printf("Generated secret key is invalid. This indicates an issue with the random number generator.\n");
+        return NULL;
+    }
+    secp256k1_ec_pubkey_create(wallet->ctx, &(wallet->pubkey), wallet->seckey);
+    size_t len = sizeof(wallet->compressedPubkey);
+    secp256k1_ec_pubkey_serialize(wallet->ctx, wallet->compressedPubkey, &len, &(wallet->pubkey), SECP256K1_EC_COMPRESSED);
+    return wallet;
+}
+
 char* getHash(char *ptr)
 {
     char * hash = (char *)calloc(SHA256_HEX_SIZE, sizeof(char));
@@ -26,7 +52,14 @@ void createTransactionHash(struct Transaction *transaction, int blockNumber)
     }
     for(int j = 0; j<transaction->outputCount; j++)
     {
-        strcat(concat, transaction->outputs[j].owner);
+        const unsigned char* bytes = (const unsigned char*) transaction->outputs[j].compressedPubkey;
+        char out[67];
+        out[0] = '\0';
+        for(int i = 0; i<33; i++)
+        {
+            snprintf(out + 2*i, 3, "%02x", bytes[i]);
+        }
+        strcat(concat, out);
         char tempIndex[20];
         snprintf(tempIndex, sizeof(tempIndex), "%d", transaction->outputs[j].amount);
         strcat(concat, tempIndex);
@@ -37,7 +70,7 @@ void createTransactionHash(struct Transaction *transaction, int blockNumber)
     transaction->txid = getHash(concat);
     free(concat);
 }
-void appendUTXO(struct UTXO **utxo, char *txid, int outputIndex, char *owner, int amount)
+void appendUTXO(struct UTXO **utxo, char *txid, int outputIndex, unsigned char compressedPubkey[], int amount)
 {
     struct UTXO *temp, *r;
     if(*utxo == NULL)
@@ -45,7 +78,7 @@ void appendUTXO(struct UTXO **utxo, char *txid, int outputIndex, char *owner, in
         temp = (struct UTXO *)malloc(sizeof(struct UTXO));
         temp->txid = txid;
         temp->outputIndex = outputIndex;
-        temp->owner = owner;
+        memcpy(temp->compressedPubkey, compressedPubkey, 33);
         temp->amount = amount;
         temp->tracker = 0;
         temp->next = NULL;
@@ -60,7 +93,7 @@ void appendUTXO(struct UTXO **utxo, char *txid, int outputIndex, char *owner, in
         r = (struct UTXO *)malloc(sizeof(struct UTXO));
         r->txid = txid;
         r->outputIndex = outputIndex;
-        r->owner = owner;
+        memcpy(r->compressedPubkey, compressedPubkey, 33);
         r->amount = amount;
         r->tracker = 0; 
         r->next = NULL; 
@@ -85,6 +118,61 @@ void removeMarkedNodes(struct UTXO **utxo)
         }
     }
 }
+bool verifySignature(secp256k1_context *ctx, const unsigned char compressedPubkey[], struct Transaction *transaction)
+{
+    unsigned char message[32];
+    strncpy((char *)message, transaction->txid, sizeof(message)-1);
+    message[sizeof(message)-1] = '\0';
+    secp256k1_pubkey pubkey;
+    secp256k1_ec_pubkey_parse(ctx, &pubkey, compressedPubkey, 33);
+    return secp256k1_ecdsa_verify(ctx, &(transaction->sig), message, &(pubkey));
+}
+void mineBlock(struct Block *block)
+{
+    unsigned long long nonce = 0;
+    /* Mining until a nonce is found.
+       Note that this can grow incredibly unstable with larger difficulties
+    */
+    while(1)
+    {
+        char newHash[1+20+2*SHA256_HEX_SIZE];
+        strcpy(newHash, block->prevHash);
+        strcat(newHash, block->root->hash);
+        char temp[20];
+        snprintf(temp, sizeof(temp), "%llu", nonce);
+        strcat(newHash, temp);
+        sha256_hex(newHash, strlen(newHash), block->hash);
+        bool match = true;
+        for(int i = 0; i<DIFFICULTY; i++)
+        {
+            if(block->hash[i] != '0')
+            {
+                match = false;
+                break;
+            }
+        }
+        if(match == true)
+        {
+            printf("Block successfully mined\n");
+            block->nonce = nonce; 
+            break;
+        }
+        nonce++;
+    }
+}
+bool verifyMine(struct Block *block)
+{
+    bool match = true;
+    for(int i = 0; i<DIFFICULTY; i++)
+    {
+        if(block->hash[i] != '0')
+        {
+            match = false;
+            break;
+        }
+    }
+    return match; 
+}
 void createCoinbase(struct Wallet *miner, int amount, struct Transaction **ledger, int blockNumber, struct UTXO **utxo)
 {
     struct Transaction *transaction = (struct Transaction*) malloc(sizeof(struct Transaction));
@@ -92,14 +180,26 @@ void createCoinbase(struct Wallet *miner, int amount, struct Transaction **ledge
     transaction->inputs = NULL;
     transaction->outputCount = 1;
     transaction->outputs = malloc(sizeof(struct TxOutput));
-    transaction->outputs[0].owner = miner->id;
+    memcpy(transaction->outputs[0].compressedPubkey, miner->compressedPubkey, 33);
     transaction->outputs[0].amount = amount;
     transaction->next = NULL;
     createTransactionHash(transaction, blockNumber);
-    appendUTXO(utxo, transaction->txid, 0, transaction->outputs[0].owner, transaction->outputs[0].amount);
+    appendUTXO(utxo, transaction->txid, 0, transaction->outputs[0].compressedPubkey, transaction->outputs[0].amount);
+    unsigned char message[32];
+    strncpy((char *)message, transaction->txid, sizeof(message)-1);
+    message[sizeof(message)-1] = '\0';
+    secp256k1_ecdsa_sign(miner->ctx, &(transaction->sig), message, miner->seckey, NULL, NULL);
     *ledger = transaction;
 }
-
+void unMarkUTXO(struct UTXO *utxo)
+{
+    struct UTXO *temp = utxo;
+    while(temp != NULL)
+    {
+        temp->tracker = 0; 
+        temp = temp->next;
+    }
+}
 bool createTransaction(struct Wallet *sender, struct Wallet *receiver, int amount, struct Transaction **ledger, struct UTXO **utxo, int blockNumber)
 {
     if(*ledger == NULL)
@@ -122,8 +222,9 @@ bool createTransaction(struct Wallet *sender, struct Wallet *receiver, int amoun
         {
             break;
         }
-        if(strcmp(temp->owner, sender->id) == 0)
+        if(memcmp(temp->compressedPubkey, sender->compressedPubkey, 33) == 0)
         {
+
             tracker+= temp->amount;
             temp->tracker = 1;
             transaction->inputCount++;  
@@ -146,17 +247,16 @@ bool createTransaction(struct Wallet *sender, struct Wallet *receiver, int amoun
         transaction->outputCount = 1;
         transaction->outputs = malloc(sizeof(struct TxOutput));
         transaction->outputs[0].amount = amount;
-        transaction->outputs[0].owner = receiver->id; 
-
+        memcpy(transaction->outputs[0].compressedPubkey, receiver->compressedPubkey, 33);
     }else
     {
         transaction->outputCount = 2; 
         transaction->outputs = malloc(2*sizeof(struct TxOutput));
         transaction->outputs[0].amount = amount;
-        transaction->outputs[0].owner = receiver->id;
+        memcpy(transaction->outputs[0].compressedPubkey, receiver->compressedPubkey, 33);
         int remaining = tracker - amount; 
         transaction->outputs[1].amount = remaining;
-        transaction->outputs[1].owner = sender->id;
+        memcpy(transaction->outputs[1].compressedPubkey, sender->compressedPubkey, 33);
     }
     struct UTXO *tempTwo = *utxo;
     transaction->inputs = malloc((transaction->inputCount)*sizeof(struct TxInput));
@@ -172,11 +272,33 @@ bool createTransaction(struct Wallet *sender, struct Wallet *receiver, int amoun
         tempTwo = tempTwo->next;
     }
     createTransactionHash(transaction, blockNumber);
+    unsigned char message[32];
+    strncpy((char *)message, transaction->txid, sizeof(message)-1);
+    message[sizeof(message)-1] = '\0';
+    secp256k1_ecdsa_sign(sender->ctx, &(transaction->sig), message, sender->seckey, NULL, NULL);
+    struct UTXO *tempThree = *utxo;
+    while(tempThree != NULL)
+    {
+        if(tempThree->tracker == 1)
+        {
+            if(verifySignature(sender->ctx, tempThree->compressedPubkey, transaction) == false)
+            {
+                printf("Incorrect signature\n");
+                unMarkUTXO(*utxo);
+                free(transaction->txid);
+                free(transaction->inputs);
+                free(transaction->outputs);
+                free(transaction);
+                return false;
+            }
+        }
+        tempThree = tempThree->next; 
+    }
     removeMarkedNodes(utxo);
     transaction->next = NULL;
     for(int j = 0; j<(transaction->outputCount); j++)
     {
-        appendUTXO(utxo, transaction->txid, j, transaction->outputs[j].owner, transaction->outputs[j].amount);
+        appendUTXO(utxo, transaction->txid, j, transaction->outputs[j].compressedPubkey, transaction->outputs[j].amount);
     }
     struct Transaction **q = ledger; 
     while((*q) -> next != NULL)
@@ -187,48 +309,9 @@ bool createTransaction(struct Wallet *sender, struct Wallet *receiver, int amoun
     return true;
 }
 
-void getBlockHash(struct Block *block, char *ptr)
-{
-    char* hash = (char*)malloc(1000*sizeof(char));
-    hash[0] = '\0';
-    if(block->prev != NULL)
-    {
-        strcat(hash, block->prevHash);
-    }
-    struct Transaction *temp = block->head; 
-    while(temp != NULL)
-    {
-        strcat(hash, temp->txid);
-        temp = temp->next; 
-    }
-    sha256_hex(hash, strlen(hash), ptr);
-    free(hash);    
-}
-struct Block* createBlock(struct Transaction **ledger, struct Block *prev)
-{
-    struct Block *block = (struct Block*) malloc(sizeof(struct Block));
-    block->head = *ledger;
-    block->prev = prev; 
-    block->next = NULL;
-    if(prev != NULL)
-    {
-        memcpy(block->prevHash, prev->hash, SHA256_HEX_SIZE);
-        prev->next = block; 
-    }else
-    {
-        memset(block->prevHash,0,64);
-        strcat(block->prevHash, "\0");
-    }
-    char hash[SHA256_HEX_SIZE];
-    getBlockHash(block, hash);
-    memcpy(block->hash, hash, SHA256_HEX_SIZE);
-    return block; 
-}
 int traverseBlock(struct Block *block)
 {
-    int count = 0;
-    printf("Current hash: %s\n", block->hash);
-    printf("Previous hash: %s\n", block->prevHash); 
+    int count = 0; 
     struct Transaction *temp = block->head; 
     while(temp != NULL)
     {
@@ -238,7 +321,6 @@ int traverseBlock(struct Block *block)
     }
     return count; 
 }
-
 void createMerkleTree(struct Block *block)
 {
     int size = traverseBlock(block);
@@ -279,19 +361,55 @@ void createMerkleTree(struct Block *block)
             }
             strcpy(concat, parent->left->hash);
             strcat(concat, parent->right->hash);
-            concat = getHash(concat);
-            strcpy(parent->hash, concat);
+            char *concatHash = getHash(concat);
+            strcpy(parent->hash, concatHash);
             arr[j] = parent;
+            free(concatHash);
             free(concat);  
         }
         size = n; 
     }
     block->root = arr[0];
+    free(arr);
+}
+struct Block* createBlock(struct Transaction **ledger, struct Block *prev)
+{
+    struct Block *block = (struct Block*) malloc(sizeof(struct Block));
+    block->head = *ledger;
+    block->prev = prev; 
+    block->next = NULL;
+    if(prev != NULL)
+    {
+        memcpy(block->prevHash, prev->hash, SHA256_HEX_SIZE);
+        prev->next = block; 
+    }else
+    {
+        memset(block->prevHash,0,64);
+        strcat(block->prevHash, "\0");
+    }
+    createMerkleTree(block);
+    mineBlock(block);
+    if(verifyMine(block) == true)
+    {
+        printf("Block mine verified successfully\n");
+    }else
+    {
+        printf("Incorrect block mine\n");
+    }
+    printf("Current hash: %s\n", block->hash);
+    printf("Previous hash: %s\n", block->prevHash);
+    return block; 
 }
 void getMerkleProof(struct MerkleProof *proof, struct Block *block, struct Transaction *transaction)
 {
     int index = 0;
-    int size = traverseBlock(block);
+    int size = 0; 
+    struct Transaction *traverser = block->head; 
+    while(traverser != NULL)
+    {
+        size++;  
+        traverser = traverser->next;
+    }
     struct Transaction *temp = block->head; 
     while(temp != NULL)
     {
@@ -367,7 +485,8 @@ void traverseUTXO(struct UTXO *utxo)
     while(temp != NULL)
     {
         printf("Unspent output #%d: ", count);
-        printf("%d coins owned by %s\n", temp->amount, temp->owner);
+        printf("%d coins owned by: ", temp->amount);
+        print_hex(temp->compressedPubkey, 33);
         temp = temp->next; 
         count++; 
     }
@@ -378,7 +497,7 @@ int calculateBalance(struct Wallet wallet, struct UTXO *utxo)
     struct UTXO *temp = utxo; 
     while(temp != NULL)
     {
-        if(strcmp(temp->owner, wallet.id) == 0)
+        if(memcmp(temp->compressedPubkey, wallet.compressedPubkey, 33) == 0)
         {
             balance += temp->amount;
         }
@@ -386,14 +505,72 @@ int calculateBalance(struct Wallet wallet, struct UTXO *utxo)
     }
     return balance;
 }
+void freeMerkle(struct MerkleNode *node)
+{
+    if(node == NULL)
+    {
+        return;
+    }
+    freeMerkle(node->left);
+    if(node->right != node->left)
+    {
+        freeMerkle(node->right);
+    }
+    free(node);
+}
+void freeBlock(struct Block *block)
+{
+    struct Transaction *transaction = block->head;
+    struct Transaction *nextTransaction;
+    while(transaction != NULL)
+    {
+        nextTransaction = transaction->next;
+        free(transaction->txid);
+        free(transaction->inputs);
+        free(transaction->outputs);
+        free(transaction);
+        transaction = nextTransaction;
+    }
+    freeMerkle(block->root);
+    free(block->leaves);
+    free(block);
+}
+void freeUTXO(struct UTXO *utxo)
+{
+    struct UTXO *current = utxo;
+    struct UTXO *next;
+    while(current != NULL)
+    {
+        next = current->next;
+        free(current);
+        current = next;
+    }
+}
+void freeWallet(struct Wallet *wallet)
+{
+    secure_erase(wallet->seckey, 32);
+    secp256k1_context_destroy(wallet->ctx);
+    free(wallet);
+}
+void freeProof(struct MerkleProof *proof)
+{
+    for(int i = 0; i<proof->count; i++)
+    {
+        free(proof->hashes[i]);
+    }
+    free(proof->hashes);
+    free(proof->position);
+    free(proof);
+}
 int main()
 {
-    struct Wallet alice, bob; 
-    alice.id = "Alice";
-    bob.id = "Bob";
+
+    struct Wallet *alice, *bob; 
+    alice = createWallet();
+    bob = createWallet();
     struct Block *block;
     struct Block *prev = NULL;
-    struct UTXO *utxo = NULL;   
+    struct UTXO *utxo = NULL;
     for(int i = 0; i<NUMBLOCKS; i++)
     {
         printf("Inputting transactions for block %d\n\n", i+1);
@@ -403,21 +580,22 @@ int main()
         {
             if(transactionCount == 0)
             {
-                createCoinbase(&alice, 100, &ledger, i+1, &utxo);
+                int reward = 100; 
+                createCoinbase(alice, reward, &ledger, i+1, &utxo);
                 transactionCount++;
                 continue;
             }
             int sendInput, receiveInput;
             int amount; 
-            printf("\nInput sender, receiver, and amount each separated by spaces (0 for Alice, 1 for Bob): ");
+            printf("\nInput sender, receiver, and amount each separated by spaces (0 for Acct1, 1 for Acct2): ");
             scanf("%d %d %d", &sendInput, &receiveInput, &amount);
             struct Wallet sender, receiver;
             if(sendInput == 0)
             {
-                sender = alice;
+                sender = *alice;
             }else if(sendInput == 1)
             {
-                sender = bob;
+                sender = *bob;
             }else
             {
                 printf("Invalid input\n");
@@ -426,10 +604,10 @@ int main()
 
             if(receiveInput == 0)
             {
-                receiver = alice;
+                receiver = *alice;
             }else if(receiveInput == 1)
             {
-                receiver = bob;
+                receiver = *bob;
             }else
             {
                 printf("Invalid input\n");
@@ -437,12 +615,12 @@ int main()
             }
             if(createTransaction(&sender, &receiver, amount, &ledger, &utxo, i+1) == false)
             {
+                printf("Error with transaction");
                 continue;
             }
             transactionCount++; 
         }
         block = createBlock(&ledger, prev);
-        createMerkleTree(block);
         prev = block; 
     }
     struct MerkleProof *proof = (struct MerkleProof*) malloc(sizeof(struct MerkleProof));
@@ -455,5 +633,17 @@ int main()
         printf("\nMerkle proof returned false\n");
     }
     traverseUTXO(utxo);
-    printf("\nAlice's balance: %d coins\n", calculateBalance(alice, utxo));
+    printf("\nAcct1's balance: %d coins\n", calculateBalance(*alice, utxo));
+    struct Block *current = block;
+    struct Block *previous;
+    while(current != NULL)
+    {
+        previous = current->prev;
+        freeBlock(current);
+        current = previous;
+    }
+    freeUTXO(utxo);
+    freeWallet(alice);
+    freeWallet(bob);
+    freeProof(proof);
 }
