@@ -10,27 +10,13 @@ CChain implements the main pieces of Bitcoin's ledger directly in C: UTXO-based 
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph B1["Block N-1"]
-        direction TB
-        T1["Coinbase → Tx → Tx"] --> R1["Merkle root"]
-        R1 --> H1["hash = SHA256(prevHash ‖ root ‖ nonce)<br/>starts with 00"]
-    end
-    subgraph B2["Block N"]
-        direction TB
-        T2["Coinbase → Tx → Tx"] --> R2["Merkle root"]
-        R2 --> H2["hash = SHA256(prevHash ‖ root ‖ nonce)<br/>starts with 00"]
-    end
-    H1 -- "becomes prevHash" --> H2
-```
+<p align="center">
+  <img src="assets/chain.png" alt="Two hash-linked blocks: each block's hash becomes the next block's prevHash" width="100%">
+</p>
 
-```mermaid
-flowchart LR
-    U["UTXO<br/>100 coins → Alice"] --> T["Transaction<br/>signed by Alice"]
-    T --> O1["33 coins → Bob"]
-    T --> O2["67 coins → Alice (change)"]
-```
+<p align="center">
+  <img src="assets/utxo.png" alt="A 100-coin UTXO spent into 33 coins for Bob and 67 coins of change for Alice" width="100%">
+</p>
 
 - **Wallets** hold a secp256k1 key pair. Outputs are locked to the owner's 33-byte compressed public key.
 - **Transactions** spend UTXOs and create new outputs, with a change output back to the sender. The `txid` is the SHA-256 of the inputs, outputs and block number, and the sender signs the hash of the `txid`.
@@ -94,7 +80,7 @@ Sum of all UTXOs: 300
 ├── block.c / .h           # Mining, blocks and chain validation
 ├── hash.c / .h            # SHA-256 helper
 ├── sha256.c / .h          # SHA-256 implementation (third-party)
-├── assets/                # README banner
+├── assets/                # README banner and diagrams
 ├── external/secp256k1/    # bitcoin-core/secp256k1 (git submodule)
 └── Makefile
 ```
