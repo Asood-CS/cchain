@@ -1,6 +1,6 @@
 # CChain
 
-A Bitcoin-style blockchain built from scratch in C. Blockchain code is itself 100% handwritten, no AI.  
+A Bitcoin-style blockchain built from scratch in C. Blockchain implementation is handwritten, with AI only primarily used for debugging and repository maintenance. 
 
 CChain implements the main pieces of Bitcoin's ledger directly in C: UTXO-based transactions, ECDSA signatures over secp256k1, Proof-of-Work mining, hash-linked blocks, Merkle trees with inclusion proofs, and full chain validation. The aim is to understand how these fit together at the level of pointers, memory and hashes, without relying on a framework.
 
