@@ -13,3 +13,6 @@ Screenshot*.png
 
 # Editor settings
 .vscode/
+
+# Local reference copy of the original single-file version
+blockchain.c

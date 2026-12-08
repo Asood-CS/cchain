@@ -1,4 +1,6 @@
-# CChain
+<p align="center">
+  <img src="assets/banner.svg" alt="CChain" width="100%">
+</p>
 
 A Bitcoin-style blockchain built from scratch in C. Blockchain implementation is handwritten, with AI only primarily used for debugging and repository maintenance. 
 
@@ -8,15 +10,26 @@ CChain implements the main pieces of Bitcoin's ledger directly in C: UTXO-based 
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    subgraph B1["Block N-1"]
+        direction TB
+        T1["Coinbase → Tx → Tx"] --> R1["Merkle root"]
+        R1 --> H1["hash = SHA256(prevHash ‖ root ‖ nonce)<br/>starts with 00"]
+    end
+    subgraph B2["Block N"]
+        direction TB
+        T2["Coinbase → Tx → Tx"] --> R2["Merkle root"]
+        R2 --> H2["hash = SHA256(prevHash ‖ root ‖ nonce)<br/>starts with 00"]
+    end
+    H1 -- "becomes prevHash" --> H2
 ```
-            Block N-1                           Block N
-┌───────────────────────────┐      ┌───────────────────────────┐
-│ hash = SHA256(prevHash ‖  │◄─────│ prevHash                  │
-│        merkleRoot ‖ nonce)│      │ hash  (starts with "00")  │
-│ nonce                     │      │ nonce                     │
-│ txs: Coinbase → Tx → …    │      │ txs: Coinbase → Tx → …    │
-│ Merkle root               │      │ Merkle root               │
-└───────────────────────────┘      └───────────────────────────┘
+
+```mermaid
+flowchart LR
+    U["UTXO<br/>100 coins → Alice"] --> T["Transaction<br/>signed by Alice"]
+    T --> O1["33 coins → Bob"]
+    T --> O2["67 coins → Alice (change)"]
 ```
 
 - **Wallets** hold a secp256k1 key pair. Outputs are locked to the owner's 33-byte compressed public key.
@@ -81,7 +94,7 @@ Sum of all UTXOs: 300
 ├── block.c / .h           # Mining, blocks and chain validation
 ├── hash.c / .h            # SHA-256 helper
 ├── sha256.c / .h          # SHA-256 implementation (third-party)
-├── blockchain.c           # Original single-file version (reference, not compiled)
+├── assets/                # README banner
 ├── external/secp256k1/    # bitcoin-core/secp256k1 (git submodule)
 └── Makefile
 ```

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1117"/>
+      <stop offset="1" stop-color="#161b2e"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f7931a"/>
+      <stop offset="1" stop-color="#ffb347"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#f7931a"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="320" rx="18" fill="url(#bg)"/>
+  <g stroke="#ffffff" stroke-opacity="0.04">
+    <path d="M0 80 H1280 M0 160 H1280 M0 240 H1280"/>
+    <path d="M160 0 V320 M320 0 V320 M480 0 V320 M640 0 V320 M800 0 V320 M960 0 V320 M1120 0 V320"/>
+  </g>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <text x="72" y="160" font-size="88" font-weight="700" fill="#e6edf3">C<tspan fill="url(#accent)">Chain</tspan></text>
+    <text x="76" y="208" font-size="19" fill="#8b949e">A Bitcoin-style blockchain, built from scratch in C</text>
+    <text x="76" y="246" font-size="15" fill="#6e7681">UTXOs · ECDSA/secp256k1 · Proof-of-Work · Merkle proofs</text>
+  </g>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+    <g transform="translate(716,92)">
+      <rect width="140" height="136" rx="12" fill="#1c2333" stroke="#30363d" stroke-width="2"/>
+      <rect width="140" height="34" rx="12" fill="#f7931a" fill-opacity="0.15"/>
+      <text x="16" y="23" fill="#f7931a" font-weight="700">BLOCK 1</text>
+      <text x="16" y="62" fill="#8b949e">prev  ----</text>
+      <text x="16" y="86" fill="#8b949e">nonce 204</text>
+      <text x="16" y="114" fill="#3fb950">00b1f355…</text>
+    </g>
+    <g transform="translate(900,92)">
+      <rect width="140" height="136" rx="12" fill="#1c2333" stroke="#30363d" stroke-width="2"/>
+      <rect width="140" height="34" rx="12" fill="#f7931a" fill-opacity="0.15"/>
+      <text x="16" y="23" fill="#f7931a" font-weight="700">BLOCK 2</text>
+      <text x="16" y="62" fill="#8b949e">prev  00b1f3…</text>
+      <text x="16" y="86" fill="#8b949e">nonce 261</text>
+      <text x="16" y="114" fill="#3fb950">00052ab7…</text>
+    </g>
+    <g transform="translate(1084,92)">
+      <rect width="140" height="136" rx="12" fill="#1c2333" stroke="#30363d" stroke-width="2"/>
+      <rect width="140" height="34" rx="12" fill="#f7931a" fill-opacity="0.15"/>
+      <text x="16" y="23" fill="#f7931a" font-weight="700">BLOCK 3</text>
+      <text x="16" y="62" fill="#8b949e">prev  00052a…</text>
+      <text x="16" y="86" fill="#8b949e">nonce 357</text>
+      <text x="16" y="114" fill="#3fb950">00cd5b25…</text>
+    </g>
+    <path d="M858 160 H894" stroke="#f7931a" stroke-width="3" marker-end="url(#arrow)"/>
+    <path d="M1042 160 H1078" stroke="#f7931a" stroke-width="3" marker-end="url(#arrow)"/>
+  </g>
+</svg>
